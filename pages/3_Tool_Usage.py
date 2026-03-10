@@ -28,11 +28,19 @@ if traces_df.empty:
 
 span_df = get_spans_cached(tuple(traces_df["request_id"].tolist()))
 
-tool_spans = span_df[span_df["span_type"] == "TOOL"]
+tool_spans = span_df[span_df["span_type"] == "TOOL"].copy()
 
 if tool_spans.empty:
     st.info("No tool spans found for the selected traces.")
     st.stop()
+
+# Enrich generic tool names with specific skill/agent names
+# "Skill" → "Skill:review", "Agent" → "Agent:security"
+mask_skill = (tool_spans["tool_name"] == "Skill") & (tool_spans["skill_name"] != "")
+tool_spans.loc[mask_skill, "tool_name"] = "Skill:" + tool_spans.loc[mask_skill, "skill_name"]
+
+mask_agent = (tool_spans["tool_name"] == "Agent") & (tool_spans["agent_subtype"] != "")
+tool_spans.loc[mask_agent, "tool_name"] = "Agent:" + tool_spans.loc[mask_agent, "agent_subtype"]
 
 # ---------------------------------------------------------------------------
 # Chart 1: Tool frequency
@@ -65,7 +73,14 @@ st.caption(
     "split evenly when multiple tools are called in one turn."
 )
 
-token_by_tool = get_token_usage_by_tool(span_df)
+# Enrich span_df with specific skill/agent names for token attribution too
+enriched_span_df = span_df.copy()
+_sk = (enriched_span_df["tool_name"] == "Skill") & (enriched_span_df["skill_name"] != "")
+enriched_span_df.loc[_sk, "tool_name"] = "Skill:" + enriched_span_df.loc[_sk, "skill_name"]
+_ag = (enriched_span_df["tool_name"] == "Agent") & (enriched_span_df["agent_subtype"] != "")
+enriched_span_df.loc[_ag, "tool_name"] = "Agent:" + enriched_span_df.loc[_ag, "agent_subtype"]
+
+token_by_tool = get_token_usage_by_tool(enriched_span_df)
 
 if not token_by_tool.empty:
     token_by_tool = token_by_tool.sort_values("total_tokens", ascending=True)
