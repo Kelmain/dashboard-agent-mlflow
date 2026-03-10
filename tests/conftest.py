@@ -11,6 +11,14 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
+class FakePagedList(list):
+    """Mimics mlflow.store.entities.paged_list.PagedList with a token attribute."""
+
+    def __init__(self, items: list, token: str | None = None):
+        super().__init__(items)
+        self.token = token
+
+
 def _make_experiment(experiment_id: str, name: str) -> MagicMock:
     exp = MagicMock()
     exp.experiment_id = experiment_id
@@ -61,7 +69,7 @@ def mock_client_empty():
     """MlflowClient mock with no experiments and no traces."""
     client = MagicMock()
     client.search_experiments.return_value = []
-    client.search_traces.return_value = []
+    client.search_traces.return_value = FakePagedList([])
     return client
 
 
@@ -86,7 +94,7 @@ _FULL_METADATA = {
 def mock_client_with_traces():
     """MlflowClient mock with a single complete trace."""
     client = MagicMock()
-    client.search_traces.return_value = [
+    client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-abc123",
             experiment_id="5",
@@ -96,7 +104,7 @@ def mock_client_with_traces():
             token_usage={"input_tokens": 100, "output_tokens": 200, "total_tokens": 300},
             request_metadata=_FULL_METADATA,
         )
-    ]
+    ])
     return client
 
 
@@ -104,7 +112,7 @@ def mock_client_with_traces():
 def mock_client_with_traces_no_metadata():
     """MlflowClient mock with a trace that has no token_usage or metadata."""
     client = MagicMock()
-    client.search_traces.return_value = [
+    client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-bare",
             experiment_id="5",
@@ -114,7 +122,7 @@ def mock_client_with_traces_no_metadata():
             token_usage=None,
             request_metadata=None,
         )
-    ]
+    ])
     return client
 
 
@@ -127,7 +135,7 @@ _TS_NEWER_MS = 1705320000000
 def mock_client_with_two_traces():
     """MlflowClient mock with two traces at different timestamps."""
     client = MagicMock()
-    client.search_traces.return_value = [
+    client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-older",
             experiment_id="5",
@@ -142,7 +150,7 @@ def mock_client_with_two_traces():
             execution_time_ms=2000,
             status="OK",
         ),
-    ]
+    ])
     return client
 
 
@@ -266,7 +274,7 @@ def mock_client_raises():
 def mock_client_with_multi_session_traces():
     """MlflowClient mock with traces from two sessions (A x2, B x1)."""
     client = MagicMock()
-    client.search_traces.return_value = [
+    client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-a1",
             experiment_id="5",
@@ -291,5 +299,5 @@ def mock_client_with_multi_session_traces():
             status="OK",
             request_metadata=_SESS_A_META,
         ),
-    ]
+    ])
     return client

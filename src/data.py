@@ -134,7 +134,17 @@ def get_traces(
         client = get_mlflow_client()
 
     try:
-        raw_traces = client.search_traces(experiment_ids=experiment_ids, max_results=1000)
+        raw_traces: list = []
+        page_token = None
+        while True:
+            page = client.search_traces(
+                locations=experiment_ids,
+                page_token=page_token,
+            )
+            raw_traces.extend(page)
+            page_token = page.token if hasattr(page, "token") else None
+            if not page_token:
+                break
     except Exception:
         logger.exception("Failed to fetch traces from MLflow")
         return _empty_traces_df()
