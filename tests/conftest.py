@@ -144,3 +144,99 @@ def mock_client_with_two_traces():
         ),
     ]
     return client
+
+
+# ---------------------------------------------------------------------------
+# Fixtures — spans
+# ---------------------------------------------------------------------------
+
+
+def _make_span(
+    name: str,
+    span_type: str,
+    attributes: dict | None = None,
+    inputs: dict | None = None,
+    outputs: dict | None = None,
+    parent_id: str | None = None,
+    status: str = "OK",
+) -> MagicMock:
+    """Build a mock MLflow Span object."""
+    span = MagicMock()
+    span.name = name
+    span.span_type = span_type
+    span.attributes = attributes or {}
+    span.inputs = inputs or {}
+    span.outputs = outputs or {}
+    span.parent_id = parent_id
+    span.status = status
+    return span
+
+
+def _make_trace_with_spans(trace_id: str, spans: list) -> MagicMock:
+    """Build a mock MLflow Trace object with span data."""
+    trace = MagicMock()
+    trace.data = MagicMock()
+    trace.data.spans = spans
+    return trace
+
+
+@pytest.fixture()
+def mock_client_with_spans():
+    """MlflowClient mock with a trace containing a TOOL span and an LLM span."""
+    tool_span = _make_span(
+        name="tool_Read",
+        span_type="TOOL",
+        attributes={"tool_name": "Read", "tool_id": "t-001"},
+    )
+    llm_span = _make_span(
+        name="llm",
+        span_type="LLM",
+        attributes={
+            "model": "claude-opus-4-6",
+            "mlflow.chat.tokenUsage": {"input_tokens": 50, "output_tokens": 150},
+        },
+    )
+    client = MagicMock()
+    client.get_trace.return_value = _make_trace_with_spans("tr-abc123", [tool_span, llm_span])
+    return client
+
+
+@pytest.fixture()
+def mock_client_with_mcp_span():
+    """MlflowClient mock with a trace containing an MCP tool span."""
+    mcp_span = _make_span(
+        name="tool_mcp__github__create_issue",
+        span_type="TOOL",
+        attributes={"tool_name": "mcp__github__create_issue"},
+    )
+    client = MagicMock()
+    client.get_trace.return_value = _make_trace_with_spans("tr-mcp", [mcp_span])
+    return client
+
+
+@pytest.fixture()
+def mock_client_with_skill_span():
+    """MlflowClient mock with a trace containing a Skill tool span."""
+    skill_span = _make_span(
+        name="tool_Skill",
+        span_type="TOOL",
+        attributes={"tool_name": "Skill"},
+        inputs={"skill": "review", "args": "--staged"},
+    )
+    client = MagicMock()
+    client.get_trace.return_value = _make_trace_with_spans("tr-skill", [skill_span])
+    return client
+
+
+@pytest.fixture()
+def mock_client_with_agent_span():
+    """MlflowClient mock with a trace containing an Agent tool span."""
+    agent_span = _make_span(
+        name="tool_Agent",
+        span_type="TOOL",
+        attributes={"tool_name": "Agent"},
+        inputs={"subagent_type": "security", "description": "Run a security audit"},
+    )
+    client = MagicMock()
+    client.get_trace.return_value = _make_trace_with_spans("tr-agent", [agent_span])
+    return client

@@ -151,3 +151,106 @@ def test_get_traces_no_date_range_returns_all(mock_client_with_two_traces):
     result = get_traces(["5"], client=mock_client_with_two_traces)
 
     assert len(result) == 2
+
+
+# ---------------------------------------------------------------------------
+# T004 — get_spans
+# ---------------------------------------------------------------------------
+
+EXPECTED_SPAN_COLUMNS = [
+    "request_id",
+    "span_name",
+    "span_type",
+    "tool_name",
+    "model",
+    "span_input_tokens",
+    "span_output_tokens",
+    "parent_id",
+    "status",
+    "is_mcp",
+    "skill_name",
+    "agent_subtype",
+]
+
+
+def test_get_spans_returns_dataframe_with_correct_columns(mock_client_with_spans):
+    """get_spans returns a DataFrame with all required columns."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-abc123"], client=mock_client_with_spans)
+
+    assert isinstance(result, pd.DataFrame)
+    for col in EXPECTED_SPAN_COLUMNS:
+        assert col in result.columns, f"Missing column: {col}"
+
+
+def test_get_spans_maps_tool_span_correctly(mock_client_with_spans):
+    """get_spans maps tool span fields to the correct DataFrame columns."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-abc123"], client=mock_client_with_spans)
+
+    tool_rows = result[result["span_name"] == "tool_Read"]
+    assert len(tool_rows) == 1
+    row = tool_rows.iloc[0]
+    assert row["request_id"] == "tr-abc123"
+    assert row["tool_name"] == "Read"
+    assert row["span_type"] == "TOOL"
+    assert row["is_mcp"] is False or row["is_mcp"] == False  # noqa: E712
+
+
+def test_get_spans_maps_llm_span_correctly(mock_client_with_spans):
+    """get_spans maps LLM span fields including model and token usage."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-abc123"], client=mock_client_with_spans)
+
+    llm_rows = result[result["span_type"] == "LLM"]
+    assert len(llm_rows) == 1
+    row = llm_rows.iloc[0]
+    assert row["model"] == "claude-opus-4-6"
+    assert row["span_input_tokens"] == 50
+    assert row["span_output_tokens"] == 150
+
+
+def test_get_spans_detects_mcp_tools(mock_client_with_mcp_span):
+    """get_spans sets is_mcp=True for tool_name starting with mcp__."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-mcp"], client=mock_client_with_mcp_span)
+
+    mcp_rows = result[result["is_mcp"] == True]  # noqa: E712
+    assert len(mcp_rows) == 1
+    assert result.iloc[0]["tool_name"] == "mcp__github__create_issue"
+
+
+def test_get_spans_extracts_skill_name(mock_client_with_skill_span):
+    """get_spans extracts skill name from Skill tool span inputs."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-skill"], client=mock_client_with_skill_span)
+
+    assert result.iloc[0]["skill_name"] == "review"
+    assert result.iloc[0]["tool_name"] == "Skill"
+
+
+def test_get_spans_extracts_agent_subtype(mock_client_with_agent_span):
+    """get_spans extracts agent subtype from Agent tool span inputs."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-agent"], client=mock_client_with_agent_span)
+
+    assert result.iloc[0]["agent_subtype"] == "security"
+    assert result.iloc[0]["tool_name"] == "Agent"
+
+
+def test_get_spans_empty_trace_ids_returns_empty_dataframe():
+    """get_spans with empty trace_ids returns empty DataFrame with correct columns."""
+    from src.data import get_spans
+
+    result = get_spans([])
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
+    for col in EXPECTED_SPAN_COLUMNS:
+        assert col in result.columns, f"Missing column: {col}"
