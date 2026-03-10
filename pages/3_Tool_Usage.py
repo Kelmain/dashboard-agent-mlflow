@@ -85,23 +85,23 @@ st.plotly_chart(fig_time, use_container_width=True)
 st.subheader("Tool Profile by Experiment")
 
 exp_merged = tool_spans.merge(
-    traces_df[["request_id", "experiment_id"]],
+    traces_df[["request_id", "experiment_name"]],
     on="request_id",
     how="left",
 )
 exp_tool_counts = (
-    exp_merged.groupby(["experiment_id", "tool_name"])
+    exp_merged.groupby(["experiment_name", "tool_name"])
     .size()
     .reset_index(name="count")
 )
 
 fig_exp = px.bar(
     exp_tool_counts,
-    x="experiment_id",
+    x="experiment_name",
     y="count",
     color="tool_name",
     barmode="group",
-    labels={"experiment_id": "Experiment", "count": "Calls", "tool_name": "Tool"},
+    labels={"experiment_name": "Experiment", "count": "Calls", "tool_name": "Tool"},
 )
 st.plotly_chart(fig_exp, use_container_width=True)
 

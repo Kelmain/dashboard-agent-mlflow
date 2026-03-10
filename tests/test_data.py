@@ -41,6 +41,7 @@ def test_get_experiments_empty(mock_client_empty):
 EXPECTED_TRACE_COLUMNS = [
     "request_id",
     "experiment_id",
+    "experiment_name",
     "timestamp",
     "duration_ms",
     "input_tokens",

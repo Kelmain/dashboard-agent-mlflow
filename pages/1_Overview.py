@@ -101,14 +101,14 @@ st.plotly_chart(fig_tokens, use_container_width=True)
 # ---------------------------------------------------------------------------
 
 traces_by_exp = (
-    traces_df.groupby("experiment_id").size().reset_index(name="count")
+    traces_df.groupby("experiment_name").size().reset_index(name="count")
 )
 
 fig_exp = px.bar(
     traces_by_exp,
-    x="experiment_id",
+    x="experiment_name",
     y="count",
     title="Traces by Experiment",
-    labels={"experiment_id": "Experiment ID", "count": "Trace Count"},
+    labels={"experiment_name": "Experiment", "count": "Trace Count"},
 )
 st.plotly_chart(fig_exp, use_container_width=True)

@@ -23,6 +23,7 @@ _DEFAULT_TRACKING_URI = "http://localhost:5000"
 _TRACE_COLUMNS = [
     "request_id",
     "experiment_id",
+    "experiment_name",
     "timestamp",
     "duration_ms",
     "input_tokens",
@@ -133,6 +134,14 @@ def get_traces(
     if client is None:
         client = get_mlflow_client()
 
+    # Build experiment ID → name mapping
+    id_to_name: dict[str, str] = {}
+    try:
+        for exp in client.search_experiments():
+            id_to_name[exp.experiment_id] = exp.name
+    except Exception:
+        pass  # Fall back to showing IDs if lookup fails
+
     try:
         raw_traces: list = []
         page_token = None
@@ -171,6 +180,7 @@ def get_traces(
             {
                 "request_id": info.request_id,
                 "experiment_id": info.experiment_id,
+                "experiment_name": id_to_name.get(info.experiment_id, info.experiment_id),
                 "timestamp": ts,
                 "duration_ms": info.execution_time_ms,
                 "input_tokens": token_usage.get("input_tokens", 0),

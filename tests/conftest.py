@@ -48,6 +48,13 @@ def _make_trace(
     return trace
 
 
+def _add_default_experiments(client: MagicMock) -> None:
+    """Add a default search_experiments return value with experiment '5'."""
+    client.search_experiments.return_value = [
+        _make_experiment("5", "test-project"),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Fixtures — experiments
 # ---------------------------------------------------------------------------
@@ -94,6 +101,7 @@ _FULL_METADATA = {
 def mock_client_with_traces():
     """MlflowClient mock with a single complete trace."""
     client = MagicMock()
+    _add_default_experiments(client)
     client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-abc123",
@@ -112,6 +120,7 @@ def mock_client_with_traces():
 def mock_client_with_traces_no_metadata():
     """MlflowClient mock with a trace that has no token_usage or metadata."""
     client = MagicMock()
+    _add_default_experiments(client)
     client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-bare",
@@ -135,6 +144,7 @@ _TS_NEWER_MS = 1705320000000
 def mock_client_with_two_traces():
     """MlflowClient mock with two traces at different timestamps."""
     client = MagicMock()
+    _add_default_experiments(client)
     client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-older",
@@ -274,6 +284,7 @@ def mock_client_raises():
 def mock_client_with_multi_session_traces():
     """MlflowClient mock with traces from two sessions (A x2, B x1)."""
     client = MagicMock()
+    _add_default_experiments(client)
     client.search_traces.return_value = FakePagedList([
         _make_trace(
             request_id="tr-a1",

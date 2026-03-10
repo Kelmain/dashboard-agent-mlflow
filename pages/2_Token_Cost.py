@@ -37,7 +37,7 @@ if traces_df.empty:
 # ---------------------------------------------------------------------------
 
 exp_agg = (
-    traces_df.groupby("experiment_id")
+    traces_df.groupby("experiment_name")
     .agg(
         input_tokens=("input_tokens", "sum"),
         output_tokens=("output_tokens", "sum"),
@@ -54,7 +54,7 @@ exp_agg["total_cost"] = exp_agg["input_cost"] + exp_agg["output_cost"]
 # ---------------------------------------------------------------------------
 
 tokens_long = exp_agg.melt(
-    id_vars="experiment_id",
+    id_vars="experiment_name",
     value_vars=["input_tokens", "output_tokens"],
     var_name="token_type",
     value_name="tokens",
@@ -65,13 +65,13 @@ tokens_long["token_type"] = tokens_long["token_type"].map(
 
 fig_tokens = px.bar(
     tokens_long,
-    x="experiment_id",
+    x="experiment_name",
     y="tokens",
     color="token_type",
     barmode="group",
     title="Input vs Output Tokens by Experiment",
     labels={
-        "experiment_id": "Experiment ID",
+        "experiment_name": "Experiment",
         "tokens": "Tokens",
         "token_type": "Token Type",
     },
@@ -83,7 +83,7 @@ st.plotly_chart(fig_tokens, use_container_width=True)
 # ---------------------------------------------------------------------------
 
 cost_long = exp_agg.melt(
-    id_vars="experiment_id",
+    id_vars="experiment_name",
     value_vars=["input_cost", "output_cost"],
     var_name="cost_type",
     value_name="cost",
@@ -94,14 +94,14 @@ cost_long["cost_type"] = cost_long["cost_type"].map(
 
 fig_cost = px.bar(
     cost_long,
-    y="experiment_id",
+    y="experiment_name",
     x="cost",
     color="cost_type",
     barmode="stack",
     orientation="h",
     title="Cost Breakdown by Experiment",
     labels={
-        "experiment_id": "Experiment ID",
+        "experiment_name": "Experiment",
         "cost": "Cost ($)",
         "cost_type": "Cost Type",
     },
@@ -148,7 +148,7 @@ st.plotly_chart(fig_trend, use_container_width=True)
 st.subheader("Cost Summary by Experiment")
 
 summary = exp_agg[
-    ["experiment_id", "input_tokens", "output_tokens", "total_tokens",
+    ["experiment_name", "input_tokens", "output_tokens", "total_tokens",
      "input_cost", "output_cost", "total_cost"]
 ].copy()
 summary.columns = pd.Index([

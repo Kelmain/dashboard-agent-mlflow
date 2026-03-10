@@ -94,7 +94,7 @@ display_df = pd.DataFrame(
             + filtered_df["output_tokens"] * OUTPUT_COST_PER_TOKEN
         ).round(6),
         "Prompt Preview": filtered_df["prompt_preview"].str[:100],
-        "Experiment": filtered_df["experiment_id"],
+        "Experiment": filtered_df["experiment_name"],
         "Session ID": filtered_df["session_id"],
         "request_id": filtered_df["request_id"],
     }

@@ -40,6 +40,7 @@ with st.sidebar:
     )
     selected_experiment_ids = [exp_options[name] for name in selected_names]
     st.session_state["selected_experiments"] = selected_experiment_ids
+    st.session_state["experiment_id_to_name"] = {exp["id"]: exp["name"] for exp in experiments}
 
     st.caption(f"{len(selected_experiment_ids)} experiment(s) selected")
 
