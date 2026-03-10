@@ -1,10 +1,15 @@
 """MLflow data layer for the trace dashboard."""
 from __future__ import annotations
 
+import logging
+import os
 from datetime import date, datetime, timezone
 
+import mlflow
 import pandas as pd
 from mlflow import MlflowClient
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -12,6 +17,8 @@ from mlflow import MlflowClient
 
 INPUT_COST_PER_TOKEN = 15 / 1_000_000
 OUTPUT_COST_PER_TOKEN = 75 / 1_000_000
+
+_DEFAULT_TRACKING_URI = "http://localhost:5000"
 
 _TRACE_COLUMNS = [
     "request_id",
@@ -74,6 +81,20 @@ def _preview(text: str, max_len: int = 500) -> str:
 # ---------------------------------------------------------------------------
 
 
+def get_mlflow_client() -> MlflowClient:
+    """Create an MlflowClient configured from the environment.
+
+    Uses the MLFLOW_TRACKING_URI environment variable if set, otherwise
+    defaults to http://localhost:5000.
+
+    Returns:
+        Configured MlflowClient instance.
+    """
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", _DEFAULT_TRACKING_URI)
+    mlflow.set_tracking_uri(tracking_uri)
+    return MlflowClient()
+
+
 def get_experiments(client: MlflowClient | None = None) -> list[dict]:
     """Return all MLflow experiments as a list of id/name dicts.
 
@@ -81,12 +102,16 @@ def get_experiments(client: MlflowClient | None = None) -> list[dict]:
         client: MlflowClient to use. If None, a default client is created.
 
     Returns:
-        List of dicts with 'id' and 'name' keys.
+        List of dicts with 'id' and 'name' keys. Empty list on connection error.
     """
     if client is None:
-        client = MlflowClient()
-    experiments = client.search_experiments()
-    return [{"id": exp.experiment_id, "name": exp.name} for exp in experiments]
+        client = get_mlflow_client()
+    try:
+        experiments = client.search_experiments()
+        return [{"id": exp.experiment_id, "name": exp.name} for exp in experiments]
+    except Exception:
+        logger.exception("Failed to fetch experiments from MLflow")
+        return []
 
 
 def get_traces(
@@ -103,12 +128,16 @@ def get_traces(
 
     Returns:
         DataFrame with columns defined in _TRACE_COLUMNS. Empty DataFrame
-        (with correct columns) when no traces exist.
+        (with correct columns) when no traces exist or on connection error.
     """
     if client is None:
-        client = MlflowClient()
+        client = get_mlflow_client()
 
-    raw_traces = client.search_traces(experiment_ids=experiment_ids, max_results=1000)
+    try:
+        raw_traces = client.search_traces(experiment_ids=experiment_ids, max_results=1000)
+    except Exception:
+        logger.exception("Failed to fetch traces from MLflow")
+        return _empty_traces_df()
 
     if not raw_traces:
         return _empty_traces_df()
@@ -164,14 +193,20 @@ def get_spans(
         client: MlflowClient to use. If None, a default client is created.
 
     Returns:
-        DataFrame with columns defined in _SPAN_COLUMNS.
+        DataFrame with columns defined in _SPAN_COLUMNS. Empty DataFrame on
+        connection error or when trace_ids is empty.
     """
     if client is None:
-        client = MlflowClient()
+        client = get_mlflow_client()
 
     rows = []
     for trace_id in trace_ids:
-        trace = client.get_trace(trace_id)
+        try:
+            trace = client.get_trace(trace_id)
+        except Exception:
+            logger.exception("Failed to fetch trace %s from MLflow", trace_id)
+            continue
+
         if trace is None or trace.data is None:
             continue
         spans = trace.data.spans or []
@@ -230,9 +265,10 @@ def get_session_traces(
 
     Returns:
         DataFrame with the same columns as get_traces(), ordered by timestamp.
+        Empty DataFrame when no traces match or on connection error.
     """
     if client is None:
-        client = MlflowClient()
+        client = get_mlflow_client()
 
     if experiment_ids is None:
         exps = get_experiments(client=client)

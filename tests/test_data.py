@@ -302,3 +302,71 @@ def test_get_session_traces_unknown_session_returns_empty(mock_client_with_multi
 
     assert isinstance(result, pd.DataFrame)
     assert len(result) == 0
+
+
+# ---------------------------------------------------------------------------
+# T006 — Caching, error handling, get_mlflow_client, cost constants
+# ---------------------------------------------------------------------------
+
+
+def test_get_mlflow_client_uses_env_var(monkeypatch):
+    """get_mlflow_client sets tracking URI from MLFLOW_TRACKING_URI env var."""
+    from unittest.mock import patch
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://myserver:9000")
+
+    with patch("src.data.MlflowClient") as mock_cls:
+        from src.data import get_mlflow_client
+
+        get_mlflow_client()
+        mock_cls.assert_called_once()
+
+
+def test_get_mlflow_client_defaults_to_localhost(monkeypatch):
+    """get_mlflow_client defaults to localhost:5000 when env var is not set."""
+    from unittest.mock import patch
+
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+
+    with patch("src.data.mlflow") as mock_mlflow, patch("src.data.MlflowClient") as mock_cls:
+        from src.data import get_mlflow_client
+
+        get_mlflow_client()
+        mock_mlflow.set_tracking_uri.assert_called_once_with("http://localhost:5000")
+
+
+def test_get_experiments_returns_empty_list_on_connection_error(mock_client_raises):
+    """get_experiments returns empty list when MLflow raises a connection error."""
+    from src.data import get_experiments
+
+    result = get_experiments(client=mock_client_raises)
+
+    assert result == []
+
+
+def test_get_traces_returns_empty_dataframe_on_connection_error(mock_client_raises):
+    """get_traces returns empty DataFrame when MLflow raises a connection error."""
+    from src.data import get_traces
+
+    result = get_traces(["5"], client=mock_client_raises)
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
+
+
+def test_get_spans_returns_empty_dataframe_on_connection_error(mock_client_raises):
+    """get_spans returns empty DataFrame when MLflow raises a connection error."""
+    from src.data import get_spans
+
+    result = get_spans(["tr-abc123"], client=mock_client_raises)
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
+
+
+def test_cost_constants_have_correct_values():
+    """Cost constants match Opus 4 pricing ($15/M input, $75/M output)."""
+    from src.data import INPUT_COST_PER_TOKEN, OUTPUT_COST_PER_TOKEN
+
+    assert abs(INPUT_COST_PER_TOKEN - 15 / 1_000_000) < 1e-12
+    assert abs(OUTPUT_COST_PER_TOKEN - 75 / 1_000_000) < 1e-12

@@ -253,6 +253,16 @@ _SESS_B_META = {"mlflow.trace.session": "sess-B"}
 
 
 @pytest.fixture()
+def mock_client_raises():
+    """MlflowClient mock that raises a connection error on any call."""
+    client = MagicMock()
+    client.search_experiments.side_effect = Exception("Connection refused")
+    client.search_traces.side_effect = Exception("Connection refused")
+    client.get_trace.side_effect = Exception("Connection refused")
+    return client
+
+
+@pytest.fixture()
 def mock_client_with_multi_session_traces():
     """MlflowClient mock with traces from two sessions (A x2, B x1)."""
     client = MagicMock()
