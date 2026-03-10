@@ -103,7 +103,7 @@ display_df = pd.DataFrame(
 st.caption(f"Showing {len(display_df)} trace(s)")
 st.dataframe(
     display_df.drop(columns=["request_id"]),
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
 )
 
@@ -138,7 +138,7 @@ if not spans_df.empty:
             ["span_name", "span_type", "tool_name", "span_input_tokens", "span_output_tokens", "status"]
         ].copy()
         span_display.columns = ["Name", "Type", "Tool", "Input Tokens", "Output Tokens", "Status"]
-        st.dataframe(span_display, use_container_width=True, hide_index=True)
+        st.dataframe(span_display, width="stretch", hide_index=True)
 
 st.subheader("Git Info")
 git_col1, git_col2, git_col3 = st.columns(3)

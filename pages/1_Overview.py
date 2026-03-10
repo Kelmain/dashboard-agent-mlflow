@@ -76,7 +76,7 @@ fig_traces = px.line(
     labels={"date": "Date", "count": "Trace Count"},
     markers=True,
 )
-st.plotly_chart(fig_traces, use_container_width=True)
+st.plotly_chart(fig_traces, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 2 — Tokens over time
@@ -94,7 +94,7 @@ fig_tokens = px.line(
     labels={"date": "Date", "total_tokens": "Total Tokens"},
     markers=True,
 )
-st.plotly_chart(fig_tokens, use_container_width=True)
+st.plotly_chart(fig_tokens, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 3 — Traces by experiment
@@ -111,4 +111,4 @@ fig_exp = px.bar(
     title="Traces by Experiment",
     labels={"experiment_name": "Experiment", "count": "Trace Count"},
 )
-st.plotly_chart(fig_exp, use_container_width=True)
+st.plotly_chart(fig_exp, width="stretch")

@@ -52,7 +52,7 @@ fig_freq = px.bar(
     text_auto=True,
 )
 fig_freq.update_layout(height=max(300, len(freq) * 28), yaxis_title=None)
-st.plotly_chart(fig_freq, use_container_width=True)
+st.plotly_chart(fig_freq, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 2: Tool usage over time (top 5 + Other)
@@ -76,7 +76,7 @@ fig_time = px.area(
     color="tool_group",
     labels={"day": "Date", "count": "Calls", "tool_group": "Tool"},
 )
-st.plotly_chart(fig_time, use_container_width=True)
+st.plotly_chart(fig_time, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 3: Tool profile by experiment
@@ -103,7 +103,7 @@ fig_exp = px.bar(
     barmode="group",
     labels={"experiment_name": "Experiment", "count": "Calls", "tool_name": "Tool"},
 )
-st.plotly_chart(fig_exp, use_container_width=True)
+st.plotly_chart(fig_exp, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 4: Tool categories
@@ -147,4 +147,4 @@ fig_cat = px.pie(
     values="count",
     hole=0.4,
 )
-st.plotly_chart(fig_cat, use_container_width=True)
+st.plotly_chart(fig_cat, width="stretch")

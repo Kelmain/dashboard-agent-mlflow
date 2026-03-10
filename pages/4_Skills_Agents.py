@@ -48,7 +48,7 @@ else:
     skill_table = skill_table.rename(
         columns={"skill_name": "Skill", "request_id": "Trace ID"}
     )
-    st.dataframe(skill_table, use_container_width=True, hide_index=True)
+    st.dataframe(skill_table, width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------------------
 # Section 2: Agent subtype distribution
@@ -76,7 +76,7 @@ else:
         hole=0.4,
         labels={"subtype": "Agent Subtype", "count": "Calls"},
     )
-    st.plotly_chart(fig_agent, use_container_width=True)
+    st.plotly_chart(fig_agent, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Section 3: Agent delegation details
@@ -97,7 +97,7 @@ else:
             "request_id": "Parent Trace",
         }
     )
-    st.dataframe(detail_table, use_container_width=True, hide_index=True)
+    st.dataframe(detail_table, width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------------------
 # Section 4: MCP Tools
@@ -122,4 +122,4 @@ else:
         text_auto=True,
     )
     fig_mcp.update_layout(height=max(300, len(mcp_freq) * 28), yaxis_title=None)
-    st.plotly_chart(fig_mcp, use_container_width=True)
+    st.plotly_chart(fig_mcp, width="stretch")

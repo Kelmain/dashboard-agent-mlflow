@@ -76,7 +76,7 @@ fig_tokens = px.bar(
         "token_type": "Token Type",
     },
 )
-st.plotly_chart(fig_tokens, use_container_width=True)
+st.plotly_chart(fig_tokens, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 2 — Cost breakdown by experiment (horizontal stacked bar)
@@ -106,7 +106,7 @@ fig_cost = px.bar(
         "cost_type": "Cost Type",
     },
 )
-st.plotly_chart(fig_cost, use_container_width=True)
+st.plotly_chart(fig_cost, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Chart 3 — Token trend over time (stacked area)
@@ -139,7 +139,7 @@ fig_trend = px.area(
     title="Token Trend Over Time",
     labels={"date": "Date", "tokens": "Tokens", "token_type": "Token Type"},
 )
-st.plotly_chart(fig_trend, use_container_width=True)
+st.plotly_chart(fig_trend, width="stretch")
 
 # ---------------------------------------------------------------------------
 # Cost summary table
@@ -159,4 +159,4 @@ summary["Input Cost"] = summary["Input Cost"].map("${:.6f}".format)
 summary["Output Cost"] = summary["Output Cost"].map("${:.6f}".format)
 summary["Total Cost"] = summary["Total Cost"].map("${:.6f}".format)
 
-st.dataframe(summary, use_container_width=True, hide_index=True)
+st.dataframe(summary, width="stretch", hide_index=True)

@@ -109,7 +109,7 @@ st.plotly_chart(
     px.line(chart_df, x="turn", y="cumulative_tokens", markers=True,
             title="Cumulative Tokens Across Conversation",
             labels={"turn": "Turn", "cumulative_tokens": "Cumulative Tokens"}),
-    use_container_width=True,
+    width="stretch",
 )
 
 # ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ if all_spans_df is not None and not all_spans_df.empty:
         px.bar(pd.DataFrame(tool_counts), x="turn", y="tool_count",
                title="Tools Used per Turn",
                labels={"turn": "Turn", "tool_count": "Tool Count"}),
-        use_container_width=True,
+        width="stretch",
     )
 else:
     st.info("No span data available to show tools per turn.")
