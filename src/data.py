@@ -51,6 +51,7 @@ _SPAN_COLUMNS = [
     "is_mcp",
     "skill_name",
     "agent_subtype",
+    "start_time_ns",
 ]
 
 
@@ -262,6 +263,7 @@ def get_spans(
                     "is_mcp": is_mcp,
                     "skill_name": skill_name,
                     "agent_subtype": agent_subtype,
+                    "start_time_ns": attrs.get("mlflow.spanStartTimeNs", 0),
                 }
             )
 
@@ -269,6 +271,74 @@ def get_spans(
         return _empty_spans_df()
 
     return pd.DataFrame(rows, columns=_SPAN_COLUMNS)
+
+
+def get_token_usage_by_tool(spans_df: pd.DataFrame) -> pd.DataFrame:
+    """Attribute LLM token usage to the tools each LLM call produced.
+
+    In a Claude Code trace, the pattern is: tools execute, then an LLM call
+    processes their results and decides the next tools. This function attributes
+    each LLM call's tokens to the tool calls that follow it (until the next
+    LLM call), split evenly across those tools.
+
+    Args:
+        spans_df: DataFrame from get_spans() with span data.
+
+    Returns:
+        DataFrame with columns: tool_name, input_tokens, output_tokens, call_count.
+    """
+    if spans_df.empty:
+        return pd.DataFrame(columns=["tool_name", "input_tokens", "output_tokens", "call_count"])
+
+    records: list[dict] = []
+
+    for trace_id, group in spans_df.groupby("request_id"):
+        ordered = group.sort_values("start_time_ns").reset_index(drop=True)
+
+        # Walk through spans: collect LLM tokens, then attribute to following tools
+        pending_input = 0
+        pending_output = 0
+        pending_tools: list[str] = []
+
+        for _, row in ordered.iterrows():
+            if row["span_type"] == "LLM":
+                # Attribute previous LLM's tokens to accumulated tools
+                if pending_tools and (pending_input > 0 or pending_output > 0):
+                    share = len(pending_tools)
+                    for tool in pending_tools:
+                        records.append({
+                            "tool_name": tool,
+                            "input_tokens": pending_input / share,
+                            "output_tokens": pending_output / share,
+                        })
+                # Start new accumulation with this LLM's tokens
+                pending_input = row["span_input_tokens"]
+                pending_output = row["span_output_tokens"]
+                pending_tools = []
+            elif row["span_type"] == "TOOL" and row["tool_name"]:
+                pending_tools.append(row["tool_name"])
+
+        # Attribute last LLM's tokens to remaining tools
+        if pending_tools and (pending_input > 0 or pending_output > 0):
+            share = len(pending_tools)
+            for tool in pending_tools:
+                records.append({
+                    "tool_name": tool,
+                    "input_tokens": pending_input / share,
+                    "output_tokens": pending_output / share,
+                })
+
+    if not records:
+        return pd.DataFrame(columns=["tool_name", "input_tokens", "output_tokens", "call_count"])
+
+    df = pd.DataFrame(records)
+    result = df.groupby("tool_name").agg(
+        input_tokens=("input_tokens", "sum"),
+        output_tokens=("output_tokens", "sum"),
+        call_count=("tool_name", "count"),
+    ).reset_index()
+    result["total_tokens"] = result["input_tokens"] + result["output_tokens"]
+    return result.sort_values("total_tokens", ascending=False).reset_index(drop=True)
 
 
 def get_session_traces(

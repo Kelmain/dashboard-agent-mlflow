@@ -177,12 +177,16 @@ def _make_span(
     outputs: dict | None = None,
     parent_id: str | None = None,
     status: str = "OK",
+    start_time_ns: int = 0,
 ) -> MagicMock:
     """Build a mock MLflow Span object."""
     span = MagicMock()
     span.name = name
     span.span_type = span_type
-    span.attributes = attributes or {}
+    merged_attrs = attributes.copy() if attributes else {}
+    if "mlflow.spanStartTimeNs" not in merged_attrs:
+        merged_attrs["mlflow.spanStartTimeNs"] = start_time_ns
+    span.attributes = merged_attrs
     span.inputs = inputs or {}
     span.outputs = outputs or {}
     span.parent_id = parent_id

@@ -171,6 +171,7 @@ EXPECTED_SPAN_COLUMNS = [
     "is_mcp",
     "skill_name",
     "agent_subtype",
+    "start_time_ns",
 ]
 
 

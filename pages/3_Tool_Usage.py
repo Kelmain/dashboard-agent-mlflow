@@ -5,6 +5,7 @@ import plotly.express as px
 import streamlit as st
 
 from src.cached_data import get_spans_cached, get_traces_cached
+from src.data import INPUT_COST_PER_TOKEN, OUTPUT_COST_PER_TOKEN, get_token_usage_by_tool
 
 st.set_page_config(page_title="Tool Usage", layout="wide")
 st.title("Tool Usage")
@@ -55,7 +56,61 @@ fig_freq.update_layout(height=max(300, len(freq) * 28), yaxis_title=None)
 st.plotly_chart(fig_freq, width="stretch")
 
 # ---------------------------------------------------------------------------
-# Chart 2: Tool usage over time (top 5 + Other)
+# Chart 2: Token usage by tool
+# ---------------------------------------------------------------------------
+
+st.subheader("Token Usage by Tool")
+st.caption(
+    "LLM token costs attributed to the tool calls each LLM turn produced, "
+    "split evenly when multiple tools are called in one turn."
+)
+
+token_by_tool = get_token_usage_by_tool(span_df)
+
+if not token_by_tool.empty:
+    token_by_tool = token_by_tool.sort_values("total_tokens", ascending=True)
+
+    fig_tokens = px.bar(
+        token_by_tool,
+        x="total_tokens",
+        y="tool_name",
+        orientation="h",
+        color_discrete_sequence=["#636EFA"],
+        labels={"tool_name": "Tool", "total_tokens": "Total Tokens"},
+        text_auto=True,
+    )
+    fig_tokens.update_layout(
+        height=max(300, len(token_by_tool) * 28), yaxis_title=None
+    )
+    st.plotly_chart(fig_tokens, width="stretch")
+
+    # Cost and detail table
+    display = token_by_tool.sort_values("total_tokens", ascending=False).copy()
+    display["input_cost"] = display["input_tokens"] * INPUT_COST_PER_TOKEN
+    display["output_cost"] = display["output_tokens"] * OUTPUT_COST_PER_TOKEN
+    display["total_cost"] = display["input_cost"] + display["output_cost"]
+    display["avg_tokens_per_call"] = (display["total_tokens"] / display["call_count"]).round(0).astype(int)
+
+    st.dataframe(
+        display[["tool_name", "call_count", "input_tokens", "output_tokens",
+                 "total_tokens", "avg_tokens_per_call", "total_cost"]]
+        .rename(columns={
+            "tool_name": "Tool",
+            "call_count": "Calls",
+            "input_tokens": "Input Tokens",
+            "output_tokens": "Output Tokens",
+            "total_tokens": "Total Tokens",
+            "avg_tokens_per_call": "Avg Tokens/Call",
+            "total_cost": "Est. Cost ($)",
+        }),
+        width="stretch",
+        hide_index=True,
+    )
+else:
+    st.info("No token attribution data available.")
+
+# ---------------------------------------------------------------------------
+# Chart 3: Tool usage over time (top 5 + Other)
 # ---------------------------------------------------------------------------
 
 st.subheader("Tool Usage Over Time")
