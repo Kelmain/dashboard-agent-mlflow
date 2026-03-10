@@ -240,3 +240,46 @@ def mock_client_with_agent_span():
     client = MagicMock()
     client.get_trace.return_value = _make_trace_with_spans("tr-agent", [agent_span])
     return client
+
+
+# ---------------------------------------------------------------------------
+# Fixtures — session traces (T005)
+# ---------------------------------------------------------------------------
+
+# sess-A: two traces at t=100000 and t=200000
+# sess-B: one trace at t=150000
+_SESS_A_META = {"mlflow.trace.session": "sess-A"}
+_SESS_B_META = {"mlflow.trace.session": "sess-B"}
+
+
+@pytest.fixture()
+def mock_client_with_multi_session_traces():
+    """MlflowClient mock with traces from two sessions (A x2, B x1)."""
+    client = MagicMock()
+    client.search_traces.return_value = [
+        _make_trace(
+            request_id="tr-a1",
+            experiment_id="5",
+            timestamp_ms=200000,
+            execution_time_ms=1000,
+            status="OK",
+            request_metadata=_SESS_A_META,
+        ),
+        _make_trace(
+            request_id="tr-b1",
+            experiment_id="5",
+            timestamp_ms=150000,
+            execution_time_ms=500,
+            status="OK",
+            request_metadata=_SESS_B_META,
+        ),
+        _make_trace(
+            request_id="tr-a2",
+            experiment_id="5",
+            timestamp_ms=100000,
+            execution_time_ms=800,
+            status="OK",
+            request_metadata=_SESS_A_META,
+        ),
+    ]
+    return client

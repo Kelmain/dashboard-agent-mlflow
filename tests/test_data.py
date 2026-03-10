@@ -254,3 +254,51 @@ def test_get_spans_empty_trace_ids_returns_empty_dataframe():
     assert len(result) == 0
     for col in EXPECTED_SPAN_COLUMNS:
         assert col in result.columns, f"Missing column: {col}"
+
+
+# ---------------------------------------------------------------------------
+# T005 — get_session_traces
+# ---------------------------------------------------------------------------
+
+
+def test_get_session_traces_returns_only_matching_session(mock_client_with_multi_session_traces):
+    """get_session_traces returns only traces for the given session_id."""
+    from src.data import get_session_traces
+
+    result = get_session_traces(
+        "sess-A",
+        experiment_ids=["5"],
+        client=mock_client_with_multi_session_traces,
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 2
+    assert all(result["session_id"] == "sess-A")
+
+
+def test_get_session_traces_ordered_by_timestamp(mock_client_with_multi_session_traces):
+    """get_session_traces returns traces ordered by timestamp ascending."""
+    from src.data import get_session_traces
+
+    result = get_session_traces(
+        "sess-A",
+        experiment_ids=["5"],
+        client=mock_client_with_multi_session_traces,
+    )
+
+    timestamps = result["timestamp"].tolist()
+    assert timestamps == sorted(timestamps)
+
+
+def test_get_session_traces_unknown_session_returns_empty(mock_client_with_multi_session_traces):
+    """get_session_traces returns empty DataFrame for unknown session_id."""
+    from src.data import get_session_traces
+
+    result = get_session_traces(
+        "sess-UNKNOWN",
+        experiment_ids=["5"],
+        client=mock_client_with_multi_session_traces,
+    )
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 0
