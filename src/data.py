@@ -1,8 +1,77 @@
 """MLflow data layer for the trace dashboard."""
 from __future__ import annotations
 
-import mlflow
+from datetime import date, datetime, timezone
+
+import pandas as pd
 from mlflow import MlflowClient
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+INPUT_COST_PER_TOKEN = 15 / 1_000_000
+OUTPUT_COST_PER_TOKEN = 75 / 1_000_000
+
+_TRACE_COLUMNS = [
+    "request_id",
+    "experiment_id",
+    "timestamp",
+    "duration_ms",
+    "input_tokens",
+    "output_tokens",
+    "total_tokens",
+    "session_id",
+    "prompt_preview",
+    "response_preview",
+    "status",
+    "git_repo",
+    "git_branch",
+    "working_dir",
+]
+
+_SPAN_COLUMNS = [
+    "request_id",
+    "span_name",
+    "span_type",
+    "tool_name",
+    "model",
+    "span_input_tokens",
+    "span_output_tokens",
+    "parent_id",
+    "status",
+    "is_mcp",
+    "skill_name",
+    "agent_subtype",
+]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _empty_traces_df() -> pd.DataFrame:
+    return pd.DataFrame(columns=_TRACE_COLUMNS)
+
+
+def _empty_spans_df() -> pd.DataFrame:
+    return pd.DataFrame(columns=_SPAN_COLUMNS)
+
+
+def _ts_ms_to_datetime(ts_ms: int) -> datetime:
+    """Convert millisecond timestamp to UTC datetime."""
+    return datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc)
+
+
+def _preview(text: str, max_len: int = 500) -> str:
+    """Truncate text to max_len characters."""
+    return text[:max_len] if text else ""
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
 
 
 def get_experiments(client: MlflowClient | None = None) -> list[dict]:
@@ -18,3 +87,161 @@ def get_experiments(client: MlflowClient | None = None) -> list[dict]:
         client = MlflowClient()
     experiments = client.search_experiments()
     return [{"id": exp.experiment_id, "name": exp.name} for exp in experiments]
+
+
+def get_traces(
+    experiment_ids: list[str],
+    date_range: tuple[date, date] | None = None,
+    client: MlflowClient | None = None,
+) -> pd.DataFrame:
+    """Fetch traces for the given experiments and return a flat DataFrame.
+
+    Args:
+        experiment_ids: List of MLflow experiment ID strings.
+        date_range: Optional (start_date, end_date) inclusive filter on timestamp.
+        client: MlflowClient to use. If None, a default client is created.
+
+    Returns:
+        DataFrame with columns defined in _TRACE_COLUMNS. Empty DataFrame
+        (with correct columns) when no traces exist.
+    """
+    if client is None:
+        client = MlflowClient()
+
+    raw_traces = client.search_traces(experiment_ids=experiment_ids, max_results=1000)
+
+    if not raw_traces:
+        return _empty_traces_df()
+
+    rows = []
+    for trace in raw_traces:
+        info = trace.info
+        ts = _ts_ms_to_datetime(info.timestamp_ms)
+
+        # Date range filter
+        if date_range is not None:
+            start, end = date_range
+            trace_date = ts.date()
+            if not (start <= trace_date <= end):
+                continue
+
+        token_usage = info.token_usage or {}
+        meta = info.request_metadata or {}
+
+        rows.append(
+            {
+                "request_id": info.request_id,
+                "experiment_id": info.experiment_id,
+                "timestamp": ts,
+                "duration_ms": info.execution_time_ms,
+                "input_tokens": token_usage.get("input_tokens", 0),
+                "output_tokens": token_usage.get("output_tokens", 0),
+                "total_tokens": token_usage.get("total_tokens", 0),
+                "session_id": meta.get("mlflow.trace.session", ""),
+                "prompt_preview": _preview(meta.get("mlflow.traceInputs", "")),
+                "response_preview": _preview(meta.get("mlflow.traceOutputs", "")),
+                "status": str(info.status),
+                "git_repo": meta.get("mlflow.source.git.repoURL", ""),
+                "git_branch": meta.get("mlflow.source.git.branch", ""),
+                "working_dir": meta.get("mlflow.trace.working_directory", ""),
+            }
+        )
+
+    if not rows:
+        return _empty_traces_df()
+
+    return pd.DataFrame(rows, columns=_TRACE_COLUMNS)
+
+
+def get_spans(
+    trace_ids: list[str],
+    client: MlflowClient | None = None,
+) -> pd.DataFrame:
+    """Fetch spans for the given trace IDs and return a flat DataFrame.
+
+    Args:
+        trace_ids: List of MLflow trace request_id strings.
+        client: MlflowClient to use. If None, a default client is created.
+
+    Returns:
+        DataFrame with columns defined in _SPAN_COLUMNS.
+    """
+    if client is None:
+        client = MlflowClient()
+
+    rows = []
+    for trace_id in trace_ids:
+        trace = client.get_trace(trace_id)
+        if trace is None or trace.data is None:
+            continue
+        spans = trace.data.spans or []
+        for span in spans:
+            attrs = span.attributes or {}
+            tool_name = attrs.get("tool_name", "")
+            is_mcp = tool_name.startswith("mcp__")
+
+            # Skill name: from inputs if this is a Skill tool span
+            skill_name = ""
+            agent_subtype = ""
+            span_inputs = span.inputs or {}
+            if isinstance(span_inputs, dict):
+                skill_name = span_inputs.get("skill", "")
+                agent_subtype = span_inputs.get("subagent_type", "")
+
+            # Token usage from LLM span attributes
+            token_usage = attrs.get("mlflow.chat.tokenUsage") or {}
+            span_input_tokens = token_usage.get("input_tokens", 0)
+            span_output_tokens = token_usage.get("output_tokens", 0)
+
+            rows.append(
+                {
+                    "request_id": trace_id,
+                    "span_name": span.name,
+                    "span_type": str(span.span_type),
+                    "tool_name": tool_name,
+                    "model": attrs.get("model", ""),
+                    "span_input_tokens": span_input_tokens,
+                    "span_output_tokens": span_output_tokens,
+                    "parent_id": span.parent_id,
+                    "status": str(span.status),
+                    "is_mcp": is_mcp,
+                    "skill_name": skill_name,
+                    "agent_subtype": agent_subtype,
+                }
+            )
+
+    if not rows:
+        return _empty_spans_df()
+
+    return pd.DataFrame(rows, columns=_SPAN_COLUMNS)
+
+
+def get_session_traces(
+    session_id: str,
+    experiment_ids: list[str] | None = None,
+    client: MlflowClient | None = None,
+) -> pd.DataFrame:
+    """Return all traces for a session, ordered by timestamp.
+
+    Args:
+        session_id: The session identifier to filter by.
+        experiment_ids: Experiments to search; if None uses all experiments.
+        client: MlflowClient to use. If None, a default client is created.
+
+    Returns:
+        DataFrame with the same columns as get_traces(), ordered by timestamp.
+    """
+    if client is None:
+        client = MlflowClient()
+
+    if experiment_ids is None:
+        exps = get_experiments(client=client)
+        experiment_ids = [e["id"] for e in exps]
+
+    df = get_traces(experiment_ids=experiment_ids, client=client)
+
+    if df.empty:
+        return df
+
+    filtered = df[df["session_id"] == session_id].copy()
+    return filtered.sort_values("timestamp").reset_index(drop=True)
