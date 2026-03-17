@@ -12,6 +12,7 @@ from src.cached_data import (
 )
 from src.sidebar import render_sidebar
 
+st.set_page_config(page_title="Trace Browser", layout="wide")
 render_sidebar()
 st.title("Trace Browser")
 
