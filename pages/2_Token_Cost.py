@@ -8,11 +8,11 @@ import streamlit as st
 from src.cached_data import (
     INPUT_COST_PER_TOKEN,
     OUTPUT_COST_PER_TOKEN,
-    get_mlflow_client,
     get_traces_cached,
 )
+from src.sidebar import render_sidebar
 
-st.set_page_config(page_title="Token & Cost", layout="wide")
+render_sidebar()
 st.title("Token & Cost Analysis")
 
 # ---------------------------------------------------------------------------
@@ -22,7 +22,6 @@ st.title("Token & Cost Analysis")
 experiment_ids = st.session_state.get("selected_experiments", [])
 date_range = st.session_state.get("date_range", None)
 
-client = get_mlflow_client()
 traces_df = get_traces_cached(
     tuple(experiment_ids) if experiment_ids else (),
     date_range,
@@ -42,6 +41,7 @@ exp_agg = (
         input_tokens=("input_tokens", "sum"),
         output_tokens=("output_tokens", "sum"),
         total_tokens=("total_tokens", "sum"),
+        cached_tokens=("cached_tokens", "sum"),
     )
     .reset_index()
 )
@@ -148,12 +148,12 @@ st.plotly_chart(fig_trend, width="stretch")
 st.subheader("Cost Summary by Experiment")
 
 summary = exp_agg[
-    ["experiment_name", "input_tokens", "output_tokens", "total_tokens",
-     "input_cost", "output_cost", "total_cost"]
+    ["experiment_name", "input_tokens", "output_tokens", "cached_tokens",
+     "total_tokens", "input_cost", "output_cost", "total_cost"]
 ].copy()
 summary.columns = pd.Index([
-    "Experiment", "Input Tokens", "Output Tokens", "Total Tokens",
-    "Input Cost", "Output Cost", "Total Cost",
+    "Experiment", "Input Tokens", "Output Tokens", "Cached Tokens",
+    "Total Tokens", "Input Cost", "Output Cost", "Total Cost",
 ])
 summary["Input Cost"] = summary["Input Cost"].map("${:.6f}".format)
 summary["Output Cost"] = summary["Output Cost"].map("${:.6f}".format)

@@ -7,11 +7,11 @@ import streamlit as st
 from src.cached_data import (
     INPUT_COST_PER_TOKEN,
     OUTPUT_COST_PER_TOKEN,
-    get_mlflow_client,
     get_traces_cached,
 )
+from src.sidebar import render_sidebar
 
-st.set_page_config(page_title="Overview", layout="wide")
+render_sidebar()
 st.title("Overview")
 
 # ---------------------------------------------------------------------------
@@ -21,7 +21,6 @@ st.title("Overview")
 experiment_ids = st.session_state.get("selected_experiments", [])
 date_range = st.session_state.get("date_range", None)
 
-client = get_mlflow_client()
 traces_df = get_traces_cached(
     tuple(experiment_ids) if experiment_ids else (),
     date_range,

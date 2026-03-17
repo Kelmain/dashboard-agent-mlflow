@@ -6,8 +6,9 @@ import streamlit as st
 
 from src.cached_data import get_spans_cached, get_traces_cached
 from src.data import INPUT_COST_PER_TOKEN, OUTPUT_COST_PER_TOKEN, get_token_usage_by_tool
+from src.sidebar import render_sidebar
 
-st.set_page_config(page_title="Tool Usage", layout="wide")
+render_sidebar()
 st.title("Tool Usage")
 
 # ---------------------------------------------------------------------------

@@ -10,8 +10,9 @@ from src.cached_data import (
     get_spans_cached,
     get_traces_cached,
 )
+from src.sidebar import render_sidebar
 
-st.set_page_config(page_title="Trace Browser", layout="wide")
+render_sidebar()
 st.title("Trace Browser")
 
 # ---------------------------------------------------------------------------
