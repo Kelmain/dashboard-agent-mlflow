@@ -47,6 +47,7 @@ EXPECTED_TRACE_COLUMNS = [
     "input_tokens",
     "output_tokens",
     "total_tokens",
+    "cached_tokens",
     "session_id",
     "prompt_preview",
     "response_preview",
@@ -82,6 +83,7 @@ def test_get_traces_maps_trace_fields_correctly(mock_client_with_traces):
     assert row["input_tokens"] == 100
     assert row["output_tokens"] == 200
     assert row["total_tokens"] == 300
+    assert row["cached_tokens"] == 42
     assert row["session_id"] == "sess-001"
     assert row["status"] == "OK"
     assert row["git_repo"] == "https://github.com/test/repo"
@@ -122,6 +124,7 @@ def test_get_traces_missing_metadata_keys_use_defaults(mock_client_with_traces_n
     assert row["input_tokens"] == 0
     assert row["output_tokens"] == 0
     assert row["total_tokens"] == 0
+    assert row["cached_tokens"] == 0
     assert row["session_id"] == ""
     assert row["git_repo"] == ""
     assert row["git_branch"] == ""
@@ -372,3 +375,17 @@ def test_cost_constants_have_correct_values():
 
     assert abs(INPUT_COST_PER_TOKEN - 15 / 1_000_000) < 1e-12
     assert abs(OUTPUT_COST_PER_TOKEN - 75 / 1_000_000) < 1e-12
+
+
+def test_get_traces_passes_locations_kwarg(mock_client_with_traces):
+    """get_traces calls search_traces with locations kwarg (non-deprecated API)."""
+    from src.data import get_traces
+
+    get_traces(["5"], client=mock_client_with_traces)
+
+    # Verify the first call used locations keyword argument
+    call_kwargs = mock_client_with_traces.search_traces.call_args_list[0].kwargs
+    assert "locations" in call_kwargs, (
+        f"search_traces called with kwargs {call_kwargs}; expected 'locations'"
+    )
+    assert call_kwargs["locations"] == ["5"]
