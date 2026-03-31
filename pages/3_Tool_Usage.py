@@ -1,6 +1,7 @@
 """Tool Usage analysis page for the Claude Code MLflow Trace Dashboard."""
 from __future__ import annotations
 
+import pandas as pd
 import plotly.express as px
 import streamlit as st
 
@@ -183,29 +184,24 @@ st.plotly_chart(fig_exp, width="stretch")
 
 st.subheader("Tool Categories")
 
-NAVIGATION = {"Read", "Glob", "Grep", "ToolSearch"}
-EDITING = {"Edit", "Write"}
-EXECUTION = {"Bash"}
-AI_DELEGATION = {"Agent", "Skill", "AskUserQuestion"}
-TASK_MANAGEMENT = {"TaskCreate", "TaskUpdate", "TaskList"}
+_TOOL_CATEGORIES: dict[str, str] = {
+    tool: cat
+    for cat, tools in [
+        ("Navigation", ["Read", "Glob", "Grep", "ToolSearch"]),
+        ("Editing", ["Edit", "Write"]),
+        ("Execution", ["Bash"]),
+        ("AI/Delegation", ["Agent", "Skill", "AskUserQuestion"]),
+        ("Task Management", ["TaskCreate", "TaskUpdate", "TaskList"]),
+    ]
+    for tool in tools
+}
 
 
-def categorize_tool(row: object) -> str:
+def categorize_tool(row: pd.Series) -> str:
     """Return the category for a tool span row."""
     if row["is_mcp"]:
         return "MCP"
-    name = row["tool_name"]
-    if name in NAVIGATION:
-        return "Navigation"
-    if name in EDITING:
-        return "Editing"
-    if name in EXECUTION:
-        return "Execution"
-    if name in AI_DELEGATION:
-        return "AI/Delegation"
-    if name in TASK_MANAGEMENT:
-        return "Task Management"
-    return "Other"
+    return _TOOL_CATEGORIES.get(row["tool_name"], "Other")
 
 
 tool_spans_copy = tool_spans.copy()
