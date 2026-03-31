@@ -12,3 +12,6 @@ wheels/
 # Claude Forge
 .claude/
 CLAUDE.md
+
+# mdbook build output
+docs/book/
