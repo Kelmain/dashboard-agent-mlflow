@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import mlflow
 import pandas as pd
@@ -30,6 +30,7 @@ _TRACE_COLUMNS = [
     "output_tokens",
     "total_tokens",
     "cached_tokens",
+    "cache_creation_tokens",
     "session_id",
     "prompt_preview",
     "response_preview",
@@ -37,6 +38,9 @@ _TRACE_COLUMNS = [
     "git_repo",
     "git_branch",
     "working_dir",
+    "input_cost",
+    "output_cost",
+    "total_cost",
 ]
 
 _SPAN_COLUMNS = [
@@ -71,12 +75,73 @@ def _empty_spans_df() -> pd.DataFrame:
 
 def _ts_ms_to_datetime(ts_ms: int) -> datetime:
     """Convert millisecond timestamp to UTC datetime."""
-    return datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc)
+    return datetime.fromtimestamp(ts_ms / 1000.0, tz=UTC)
 
 
 def _preview(text: str, max_len: int = 500) -> str:
     """Truncate text to max_len characters."""
     return text[:max_len] if text else ""
+
+
+class _SpanTokenUsage:
+    """Per-call API token usage extracted from LLM span messages."""
+
+    __slots__ = ("cache_create", "cache_read", "input_tokens", "output_tokens")
+
+    def __init__(self) -> None:
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.cache_read = 0
+        self.cache_create = 0
+
+    @property
+    def has_data(self) -> bool:
+        return bool(self.input_tokens or self.output_tokens or self.cache_read or self.cache_create)
+
+    @property
+    def total(self) -> int:
+        return self.input_tokens + self.output_tokens + self.cache_read + self.cache_create
+
+
+def _extract_span_token_usage(trace) -> _SpanTokenUsage:
+    """Extract per-call API token usage from LLM span message usage fields.
+
+    In Claude Code traces the Anthropic API ``usage`` dict is stored on
+    each assistant message inside LLM span inputs.  This contains the
+    real billing breakdown: ``input_tokens`` (non-cached),
+    ``cache_read_input_tokens``, ``cache_creation_input_tokens``, and
+    ``output_tokens``.
+
+    Messages are deduplicated by ID to avoid double-counting across spans.
+    """
+    result = _SpanTokenUsage()
+    seen_msg_ids: set[str] = set()
+
+    data = getattr(trace, "data", None)
+    if data is None:
+        return result
+    spans = getattr(data, "spans", None) or []
+
+    for span in spans:
+        if str(getattr(span, "span_type", "")) not in ("LLM", "SpanType.LLM"):
+            continue
+        messages = (getattr(span, "inputs", None) or {}).get("messages", [])
+        for msg in messages:
+            if not isinstance(msg, dict) or "usage" not in msg:
+                continue
+            msg_id = msg.get("id")
+            if not msg_id:
+                continue  # skip messages without ID — can't deduplicate
+            if msg_id in seen_msg_ids:
+                continue
+            seen_msg_ids.add(msg_id)
+            usage = msg["usage"]
+            result.input_tokens += usage.get("input_tokens", 0)
+            result.output_tokens += usage.get("output_tokens", 0)
+            result.cache_read += usage.get("cache_read_input_tokens", 0)
+            result.cache_create += usage.get("cache_creation_input_tokens", 0)
+
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -117,6 +182,53 @@ def get_experiments(client: MlflowClient | None = None) -> list[dict]:
         return []
 
 
+def _trace_to_row(trace, ts: datetime, id_to_name: dict[str, str]) -> dict:
+    """Convert a single MLflow trace into a flat dict for the DataFrame."""
+    info = trace.info
+    token_usage = info.token_usage or {}
+    meta = info.request_metadata or {}
+    cost = info.cost if hasattr(info, "cost") and info.cost else None
+
+    # Prefer per-call API usage from span messages (accurate billing
+    # breakdown) over MLflow's opaque token_usage aggregation.
+    span_usage = _extract_span_token_usage(trace)
+    if span_usage.has_data:
+        input_tokens = span_usage.input_tokens
+        output_tokens = span_usage.output_tokens
+        cached_tokens = span_usage.cache_read
+        cache_creation_tokens = span_usage.cache_create
+        total_tokens = span_usage.total
+    else:
+        input_tokens = token_usage.get("input_tokens", 0)
+        output_tokens = token_usage.get("output_tokens", 0)
+        total_tokens = token_usage.get("total_tokens", 0)
+        cached_tokens = token_usage.get("cache_read_input_tokens", 0)
+        cache_creation_tokens = token_usage.get("cache_creation_input_tokens", 0)
+
+    return {
+        "request_id": info.request_id,
+        "experiment_id": info.experiment_id,
+        "experiment_name": id_to_name.get(info.experiment_id, info.experiment_id),
+        "timestamp": ts,
+        "duration_ms": info.execution_time_ms,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "total_tokens": total_tokens,
+        "cached_tokens": cached_tokens,
+        "cache_creation_tokens": cache_creation_tokens,
+        "session_id": meta.get("mlflow.trace.session", ""),
+        "prompt_preview": _preview(meta.get("mlflow.traceInputs", "")),
+        "response_preview": _preview(meta.get("mlflow.traceOutputs", "")),
+        "status": str(info.status),
+        "git_repo": meta.get("mlflow.source.git.repoURL", ""),
+        "git_branch": meta.get("mlflow.source.git.branch", ""),
+        "working_dir": meta.get("mlflow.trace.working_directory", ""),
+        "input_cost": cost.get("input_cost") if cost else None,
+        "output_cost": cost.get("output_cost") if cost else None,
+        "total_cost": cost.get("total_cost") if cost else None,
+    }
+
+
 def get_traces(
     experiment_ids: list[str],
     date_range: tuple[date, date] | None = None,
@@ -135,6 +247,9 @@ def get_traces(
     """
     if client is None:
         client = get_mlflow_client()
+
+    if not experiment_ids:
+        return _empty_traces_df()
 
     # Build experiment ID → name mapping
     id_to_name: dict[str, str] = {}
@@ -175,29 +290,7 @@ def get_traces(
             if not (start <= trace_date <= end):
                 continue
 
-        token_usage = info.token_usage or {}
-        meta = info.request_metadata or {}
-
-        rows.append(
-            {
-                "request_id": info.request_id,
-                "experiment_id": info.experiment_id,
-                "experiment_name": id_to_name.get(info.experiment_id, info.experiment_id),
-                "timestamp": ts,
-                "duration_ms": info.execution_time_ms,
-                "input_tokens": token_usage.get("input_tokens", 0),
-                "output_tokens": token_usage.get("output_tokens", 0),
-                "total_tokens": token_usage.get("total_tokens", 0),
-                "cached_tokens": token_usage.get("cache_read_input_tokens", 0),
-                "session_id": meta.get("mlflow.trace.session", ""),
-                "prompt_preview": _preview(meta.get("mlflow.traceInputs", "")),
-                "response_preview": _preview(meta.get("mlflow.traceOutputs", "")),
-                "status": str(info.status),
-                "git_repo": meta.get("mlflow.source.git.repoURL", ""),
-                "git_branch": meta.get("mlflow.source.git.branch", ""),
-                "working_dir": meta.get("mlflow.trace.working_directory", ""),
-            }
-        )
+        rows.append(_trace_to_row(trace, ts, id_to_name))
 
     if not rows:
         return _empty_traces_df()
@@ -294,7 +387,7 @@ def get_token_usage_by_tool(spans_df: pd.DataFrame) -> pd.DataFrame:
 
     records: list[dict] = []
 
-    for trace_id, group in spans_df.groupby("request_id"):
+    for _trace_id, group in spans_df.groupby("request_id"):
         ordered = group.sort_values("start_time_ns").reset_index(drop=True)
 
         # Walk through spans: collect LLM tokens, then attribute to following tools

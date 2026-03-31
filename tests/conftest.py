@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -34,6 +33,8 @@ def _make_trace(
     status: str,
     token_usage: dict | None = None,
     request_metadata: dict | None = None,
+    cost: dict | None = None,
+    spans: list | None = None,
 ) -> MagicMock:
     """Build a mock MLflow Trace object matching the real structure."""
     trace = MagicMock()
@@ -45,6 +46,9 @@ def _make_trace(
     trace.info.status = status
     trace.info.token_usage = token_usage or {}
     trace.info.request_metadata = request_metadata or {}
+    trace.info.cost = cost
+    trace.data = MagicMock()
+    trace.data.spans = spans or []
     return trace
 
 
@@ -60,7 +64,7 @@ def _add_default_experiments(client: MagicMock) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client():
     """MlflowClient mock with two experiments and sample trace data."""
     client = MagicMock()
@@ -71,7 +75,7 @@ def mock_client():
     return client
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_empty():
     """MlflowClient mock with no experiments and no traces."""
     client = MagicMock()
@@ -97,7 +101,7 @@ _FULL_METADATA = {
 }
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_traces():
     """MlflowClient mock with a single complete trace."""
     client = MagicMock()
@@ -109,14 +113,87 @@ def mock_client_with_traces():
             timestamp_ms=_TRACE_TS_MS,
             execution_time_ms=12345,
             status="OK",
-            token_usage={"input_tokens": 100, "output_tokens": 200, "total_tokens": 300},
+            token_usage={"input_tokens": 100, "output_tokens": 200, "total_tokens": 300, "cache_read_input_tokens": 42},
             request_metadata=_FULL_METADATA,
         )
     ])
     return client
 
 
-@pytest.fixture()
+@pytest.fixture
+def mock_client_with_cost_traces():
+    """MlflowClient mock with a trace that includes MLflow-tracked cost."""
+    client = MagicMock()
+    _add_default_experiments(client)
+    client.search_traces.return_value = FakePagedList([
+        _make_trace(
+            request_id="tr-cost1",
+            experiment_id="5",
+            timestamp_ms=_TRACE_TS_MS,
+            execution_time_ms=10000,
+            status="OK",
+            token_usage={"input_tokens": 100, "output_tokens": 200, "total_tokens": 300},
+            cost={"input_cost": 0.0015, "output_cost": 0.015, "total_cost": 0.0165},
+        )
+    ])
+    return client
+
+
+@pytest.fixture
+def mock_client_with_cache_in_spans():
+    """MlflowClient mock with cache token data in LLM span message usage."""
+    client = MagicMock()
+    _add_default_experiments(client)
+
+    # LLM span with assistant messages containing cache usage (real MLflow structure)
+    llm_span = _make_span(
+        name="llm",
+        span_type="LLM",
+        inputs={
+            "messages": [
+                {"role": "user", "content": "hello"},
+                {
+                    "id": "msg_001",
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "hi"}],
+                    "usage": {
+                        "input_tokens": 5,
+                        "cache_creation_input_tokens": 100,
+                        "cache_read_input_tokens": 500,
+                        "output_tokens": 20,
+                    },
+                },
+                {"role": "user", "content": "next question"},
+                {
+                    "id": "msg_002",
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "answer"}],
+                    "usage": {
+                        "input_tokens": 3,
+                        "cache_creation_input_tokens": 200,
+                        "cache_read_input_tokens": 700,
+                        "output_tokens": 30,
+                    },
+                },
+            ],
+        },
+    )
+
+    client.search_traces.return_value = FakePagedList([
+        _make_trace(
+            request_id="tr-cache1",
+            experiment_id="5",
+            timestamp_ms=_TRACE_TS_MS,
+            execution_time_ms=10000,
+            status="OK",
+            token_usage={"input_tokens": 100, "output_tokens": 200, "total_tokens": 300},
+            spans=[llm_span],
+        )
+    ])
+    return client
+
+
+@pytest.fixture
 def mock_client_with_traces_no_metadata():
     """MlflowClient mock with a trace that has no token_usage or metadata."""
     client = MagicMock()
@@ -140,7 +217,7 @@ _TS_OLDER_MS = 1704844800000
 _TS_NEWER_MS = 1705320000000
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_two_traces():
     """MlflowClient mock with two traces at different timestamps."""
     client = MagicMock()
@@ -202,7 +279,7 @@ def _make_trace_with_spans(trace_id: str, spans: list) -> MagicMock:
     return trace
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_spans():
     """MlflowClient mock with a trace containing a TOOL span and an LLM span."""
     tool_span = _make_span(
@@ -223,7 +300,7 @@ def mock_client_with_spans():
     return client
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_mcp_span():
     """MlflowClient mock with a trace containing an MCP tool span."""
     mcp_span = _make_span(
@@ -236,7 +313,7 @@ def mock_client_with_mcp_span():
     return client
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_skill_span():
     """MlflowClient mock with a trace containing a Skill tool span."""
     skill_span = _make_span(
@@ -250,7 +327,7 @@ def mock_client_with_skill_span():
     return client
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_agent_span():
     """MlflowClient mock with a trace containing an Agent tool span."""
     agent_span = _make_span(
@@ -274,7 +351,7 @@ _SESS_A_META = {"mlflow.trace.session": "sess-A"}
 _SESS_B_META = {"mlflow.trace.session": "sess-B"}
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_raises():
     """MlflowClient mock that raises a connection error on any call."""
     client = MagicMock()
@@ -284,7 +361,7 @@ def mock_client_raises():
     return client
 
 
-@pytest.fixture()
+@pytest.fixture
 def mock_client_with_multi_session_traces():
     """MlflowClient mock with traces from two sessions (A x2, B x1)."""
     client = MagicMock()
